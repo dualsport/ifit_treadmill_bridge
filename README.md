@@ -35,15 +35,6 @@ Connects to the treadmill over its proprietary iFit Bluetooth protocol (advertis
 - An MQTT broker (e.g., Mosquitto / EMQX)
 - Home Assistant with the MQTT integration enabled
 
-## Flash from the browser
-
-**<https://dualsport.github.io/ifit_treadmill_bridge/>** (Chrome or Edge on a desktop): plug in
-an ESP32-S3 or ESP32-C3 and press *Connect and install*; the image for your chip is picked
-automatically. Every tag rebuilds both images and republishes the page
-(`.github/workflows/flasher.yml`), and attaches them to the tag's release.
-The browser flasher does not currently include an ESP32-C6 image; build and flash the C6
-from ESP-IDF.
-
 ## Build & flash
 
 ```bash
@@ -107,6 +98,10 @@ Select the external path only when an external antenna is connected.
   stale readings correctly across disconnect and reconnect.
 - Reduce normal log noise by moving per-sample telemetry messages to debug level
   while retaining connection, error, and periodic status messages at info level.
+- Implement and validate browser flashing with ESP Web Tools for the supported
+  ESP32-S3, ESP32-C3, and ESP32-C6 targets. Build the target-specific images and
+  manifest, publish the flasher page, preserve saved Wi-Fi/MQTT settings during
+  updates, and document and test first-install and update flows.
 
 ## Home Assistant
 
