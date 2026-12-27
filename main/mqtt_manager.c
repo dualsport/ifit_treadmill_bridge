@@ -4,7 +4,7 @@
  *
  * esp_mqtt_client based. Publishes Home Assistant MQTT discovery configs for six
  * entities (Speed, Incline, Elapsed, Distance, Moving, Connectivity) once on
- * connect, then publishes telemetry samples at the poll interval.
+ * connect, then publishes telemetry samples when requested by the main loop.
  *
  * A Last Will & Testament marks the device offline on the availability topic
  * ("<prefix>/availability"); "online" is published on connect.
@@ -13,6 +13,7 @@
 #include "mqtt_manager.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_err.h"
 #include "mqtt_client.h"
 #include <string.h>
 #include <stdio.h>
@@ -29,6 +30,27 @@ static uint8_t device_mac[6] = {0};
 /* Topic prefix (e.g. "treadmill") used for telemetry + availability topics. */
 static char topic_prefix[48] = {0};
 static char availability_topic[80] = {0};
+
+static void log_mqtt_error(const char *event_name,
+                           const esp_mqtt_event_handle_t event)
+{
+    if (event == NULL || event->error_handle == NULL) {
+        ESP_LOGE(TAG, "%s without MQTT error details", event_name);
+        return;
+    }
+
+    const esp_mqtt_error_codes_t *error = event->error_handle;
+    ESP_LOGE(TAG,
+             "%s: type=%d esp_err=%s (0x%08x) tls_stack=%d cert_flags=0x%x socket_errno=%d (%s) connack=%d",
+             event_name, (int)error->error_type,
+             esp_err_to_name(error->esp_tls_last_esp_err),
+             (unsigned)error->esp_tls_last_esp_err,
+             error->esp_tls_stack_err,
+             (unsigned)error->esp_tls_cert_verify_flags,
+             error->esp_transport_sock_errno,
+             strerror(error->esp_transport_sock_errno),
+             (int)error->connect_return_code);
+}
 
 /* Object IDs for each entity (used as the trailing topic segment + unique_id). */
 #define OBJ_SPEED      "speed"
@@ -65,7 +87,8 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 {
     (void)handler_args;
     (void)base;
-    (void)event_data;
+
+    esp_mqtt_event_handle_t event = (esp_mqtt_event_handle_t)event_data;
 
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED:
@@ -73,7 +96,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         mqtt_connected = true;
         /* Announce availability immediately (retained) and (re)publish the HA
          * discovery configs so the entities reappear after a broker restart. */
-        esp_mqtt_client_publish(mqtt_client, availability_topic, "online", 0, 1, 1);
+        if (esp_mqtt_client_publish(mqtt_client, availability_topic,
+                                    "online", 0, 1, 1) < 0) {
+            ESP_LOGE(TAG, "Failed to queue MQTT availability message");
+        }
         mqtt_manager_publish_discovery();
         break;
     case MQTT_EVENT_DISCONNECTED:
@@ -81,7 +107,12 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         mqtt_connected = false;
         break;
     case MQTT_EVENT_ERROR:
-        ESP_LOGE(TAG, "MQTT error");
+        mqtt_connected = false;
+        log_mqtt_error("MQTT error", event);
+        break;
+    case MQTT_EVENT_PUBLISHED:
+        ESP_LOGD(TAG, "Broker acknowledged MQTT publish msg_id=%d",
+                 event != NULL ? event->msg_id : -1);
         break;
     default:
         break;
@@ -227,7 +258,7 @@ static void publish_discovery_entity(const char *component,
         ESP_LOGE(TAG, "Failed to publish discovery for %s", object_id);
         return;
     }
-    ESP_LOGI(TAG, "Published discovery for %s", object_id);
+    ESP_LOGI(TAG, "Queued discovery for %s (msg_id=%d)", object_id, msg_id);
 }
 
 void mqtt_manager_publish_discovery(void)
@@ -252,7 +283,7 @@ static void publish_state(const char *object_id, const char *payload)
 {
     char topic[96];
     snprintf(topic, sizeof(topic), "%s/%s/state", topic_prefix, object_id);
-    int msg_id = esp_mqtt_client_publish(mqtt_client, topic, payload, 0, 1, 0);
+    int msg_id = esp_mqtt_client_publish(mqtt_client, topic, payload, 0, 0, 0);
     if (msg_id < 0) {
         ESP_LOGE(TAG, "Failed to publish state to %s", topic);
     }

@@ -36,7 +36,8 @@ esp_err_t wifi_manager_init(void);
  * @param ssid       WiFi SSID.
  * @param password   WiFi password.
  * @param timeout_ms Connection timeout in milliseconds.
- * @return ESP_OK on success, ESP_ERR_TIMEOUT on timeout, error otherwise.
+ * @return ESP_OK if connected, ESP_ERR_TIMEOUT if the initial wait expires
+ *         (background reconnects remain active), or another error.
  */
 esp_err_t wifi_manager_connect(const char *ssid, const char *password, uint32_t timeout_ms);
 
@@ -59,7 +60,8 @@ bool wifi_manager_is_connected(void);
 /**
  * @brief Block until connected or timeout.
  * @param timeout_ms Timeout in milliseconds.
- * @return ESP_OK if connected, ESP_ERR_TIMEOUT on timeout, error otherwise.
+ * @return ESP_OK if connected, ESP_ERR_TIMEOUT if the initial wait expires
+ *         (background reconnects remain active), or another error.
  */
 esp_err_t wifi_manager_wait_connection(uint32_t timeout_ms);
 

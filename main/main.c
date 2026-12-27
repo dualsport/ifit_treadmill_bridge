@@ -95,6 +95,8 @@ static void start_run_mode(void)
     ESP_LOGI(TAG, "Entering RUN mode");
     led_status_set(LED_CONNECTING);
 
+    bool ota_boot_confirmed = false;
+
     /* 1. WiFi credentials. */
     char ssid[33] = {0};
     char pass[65] = {0};
@@ -110,18 +112,19 @@ static void start_run_mode(void)
 
     ESP_LOGI(TAG, "Connecting to WiFi: %s", ssid);
     ret = wifi_manager_connect(ssid, pass, WIFI_CONNECT_TIMEOUT_MS);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "WiFi connect failed -- clearing creds, rebooting to portal");
-        nvs_config_set_op_mode(OP_MODE_PROV);
-        nvs_config_clear_wifi();
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        esp_restart();
+    if (ret == ESP_ERR_TIMEOUT) {
+        ESP_LOGW(TAG, "WiFi is not connected yet; keeping credentials and continuing offline");
+    } else if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi setup failed: %s; keeping credentials",
+                 esp_err_to_name(ret));
         return;
-    }
-    ESP_LOGI(TAG, "Connected to WiFi: %s", ssid);
+    } else {
+        ESP_LOGI(TAG, "Connected to WiFi: %s", ssid);
 
-    /* WiFi + the OTA partition look healthy -- confirm the OTA boot. */
-    ota_handler_confirm_boot();
+        /* WiFi + the OTA partition look healthy -- confirm the OTA boot. */
+        ota_handler_confirm_boot();
+        ota_boot_confirmed = true;
+    }
 
     /* 2. MQTT broker settings. */
     char mqtt_host[128] = {0};
@@ -170,25 +173,23 @@ static void start_run_mode(void)
     ESP_LOGI(TAG, "==================================================");
 
     /* 4. Poll/publish loop. */
-    bool discovery_published = false;
     bool last_ble_connected  = false;
 
     const TickType_t poll_ticks = pdMS_TO_TICKS(CONFIG_POLL_INTERVAL_MS);
+    const TickType_t mqtt_publish_ticks =
+        pdMS_TO_TICKS(CONFIG_MQTT_TELEMETRY_PUBLISH_INTERVAL_S * 1000);
+    TickType_t last_mqtt_publish = 0;
     TickType_t last_status_log  = xTaskGetTickCount();
 
     while (1) {
         bool ble_connected  = ble_treadmill_is_connected();
         bool mqtt_connected = mqtt_manager_is_connected();
+        bool wifi_connected = wifi_manager_is_connected();
+        TickType_t now = xTaskGetTickCount();
 
-        /* Publish HA discovery once, the first time MQTT is up. */
-        if (mqtt_connected && !discovery_published) {
-            mqtt_manager_publish_discovery();
-            discovery_published = true;
-            ESP_LOGI(TAG, "Published Home Assistant discovery configs");
-        }
-        if (!mqtt_connected) {
-            /* Re-publish discovery on the next reconnect. */
-            discovery_published = false;
+        if (!ota_boot_confirmed && wifi_connected) {
+            ota_handler_confirm_boot();
+            ota_boot_confirmed = true;
         }
 
         /* LED reflects the BLE link state. */
@@ -199,21 +200,20 @@ static void start_run_mode(void)
 
         /* Sample telemetry and publish. */
         treadmill_telemetry_t t;
-        if (ble_treadmill_get(&t)) {
+        if (ble_treadmill_get(&t) && mqtt_connected &&
+            (now - last_mqtt_publish) >= mqtt_publish_ticks) {
             t.connected = ble_connected;
-            if (mqtt_connected) {
-                mqtt_manager_publish_telemetry(&t);
-            }
+            mqtt_manager_publish_telemetry(&t);
+            last_mqtt_publish = now;
         }
 
         /* Periodic status log (every ~10s). */
-        TickType_t now = xTaskGetTickCount();
         if ((now - last_status_log) >= pdMS_TO_TICKS(10000)) {
             last_status_log = now;
             char ip_str[16] = "N/A";
             wifi_manager_get_ip_str(ip_str, sizeof(ip_str));
             ESP_LOGI(TAG, "Status | WiFi:%s IP:%s | MQTT:%s | BLE:%s",
-                     wifi_manager_is_connected() ? "UP" : "DOWN", ip_str,
+                     wifi_connected ? "UP" : "DOWN", ip_str,
                      mqtt_connected ? "UP" : "DOWN",
                      ble_connected ? "UP" : "DOWN");
         }

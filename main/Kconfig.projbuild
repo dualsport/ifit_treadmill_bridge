@@ -1,5 +1,18 @@
 menu "Treadmill S3 Bridge"
 
+    choice XIAO_C6_WIFI_ANTENNA
+        prompt "XIAO ESP32-C6 Wi-Fi antenna"
+        depends on IDF_TARGET_ESP32C6
+        default XIAO_C6_WIFI_ANTENNA_INTERNAL
+
+        config XIAO_C6_WIFI_ANTENNA_INTERNAL
+            bool "Internal ceramic antenna"
+
+        config XIAO_C6_WIFI_ANTENNA_EXTERNAL
+            bool "External U.FL antenna"
+
+    endchoice
+
     config TX_POWER_QDBM
         int "WiFi max TX power (quarter-dBm)"
         default 34
@@ -22,11 +35,19 @@ menu "Treadmill S3 Bridge"
             GPIO0 is the SuperMini BOOT button.
 
     config POLL_INTERVAL_MS
-        int "Telemetry poll/publish interval (ms)"
+        int "BLE treadmill poll interval (ms)"
         default 200
         range 50 5000
         help
-            How often treadmill telemetry is sampled and published to MQTT.
+            How often the treadmill is polled over BLE for fresh telemetry.
+
+    config MQTT_TELEMETRY_PUBLISH_INTERVAL_S
+        int "MQTT telemetry publish interval (seconds)"
+        default 1
+        range 1 300
+        help
+            Minimum time between telemetry publish attempts. The actual
+            publish interval can be longer if BLE polling is slower.
 
     config AP_SSID
         string "SoftAP SSID (PROV mode)"

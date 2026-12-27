@@ -18,7 +18,7 @@ idf_component_register(
         esp_https_ota
         app_update
         mqtt
-        json
+        cjson
         mdns
         esp_timer
         esp-tls
