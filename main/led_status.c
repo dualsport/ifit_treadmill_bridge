@@ -13,6 +13,8 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 
+#include <stdbool.h>
+
 #define LED_PIN          CONFIG_LED_GPIO
 
 /* Base tick: each pattern frame is this long. 100 ms gives us enough
@@ -39,6 +41,15 @@ static const uint8_t pat_streaming[]  = { 1,1,1,1,1,1,1,1,1, 0 };
 /* ERROR: double-blink then a longer pause */
 static const uint8_t pat_error[]      = { 1, 0, 1, 0, 0,0,0,0,0,0 };
 
+static void set_led(bool on)
+{
+#if defined(CONFIG_LED_ACTIVE_LOW) && CONFIG_LED_ACTIVE_LOW
+    gpio_set_level(LED_PIN, on ? 0 : 1);
+#else
+    gpio_set_level(LED_PIN, on ? 1 : 0);
+#endif
+}
+
 static led_pattern_t pattern_for(led_state_t state)
 {
     switch (state) {
@@ -61,7 +72,7 @@ static void tick_cb(void *arg)
     if (s_step >= p.len) {
         s_step = 0;
     }
-    gpio_set_level(LED_PIN, p.frames[s_step]);
+    set_led(p.frames[s_step] != 0);
     s_step++;
     if (s_step >= p.len) {
         s_step = 0;
@@ -78,7 +89,7 @@ void led_status_init(void)
         .intr_type    = GPIO_INTR_DISABLE,
     };
     gpio_config(&cfg);
-    gpio_set_level(LED_PIN, 0);
+    set_led(false);
 
     if (s_timer == NULL) {
         const esp_timer_create_args_t timer_args = {
@@ -104,7 +115,7 @@ void led_status_set(led_state_t state)
      * waiting for the next tick. */
     led_pattern_t p = pattern_for(s_state);
     if (p.len > 0) {
-        gpio_set_level(LED_PIN, p.frames[0]);
+        set_led(p.frames[0] != 0);
         s_step = 1;
         if (s_step >= p.len) {
             s_step = 0;

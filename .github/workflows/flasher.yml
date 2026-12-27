@@ -50,7 +50,7 @@ jobs:
             -o ../treadmill-${{ matrix.target }}.bin @flash_args &&
             mkdir -p ../parts-${{ matrix.target }} &&
             cp bootloader/bootloader.bin partition_table/partition-table.bin
-            ota_data_initial.bin treadmill_s3.bin ../parts-${{ matrix.target }}/
+            ota_data_initial.bin treadmill_bridge.bin ../parts-${{ matrix.target }}/
       - uses: actions/upload-artifact@v4
         with:
           name: treadmill-${{ matrix.target }}
@@ -103,7 +103,7 @@ jobs:
           cp web/index.html site/
           cp -r images/parts-esp32s3 images/parts-esp32c3 site/
           parts() {
-            printf '[ { "path": "%s/bootloader.bin", "offset": 0 }, { "path": "%s/partition-table.bin", "offset": 32768 }, { "path": "%s/ota_data_initial.bin", "offset": 61440 }, { "path": "%s/treadmill_s3.bin", "offset": 131072 } ]' "$1" "$1" "$1" "$1"
+            printf '[ { "path": "%s/bootloader.bin", "offset": 0 }, { "path": "%s/partition-table.bin", "offset": 32768 }, { "path": "%s/ota_data_initial.bin", "offset": 61440 }, { "path": "%s/treadmill_bridge.bin", "offset": 131072 } ]' "$1" "$1" "$1" "$1"
           }
           cat > site/manifest.json <<EOF
           {

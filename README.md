@@ -3,7 +3,7 @@
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-%23FFDD00.svg?logo=buy-me-a-coffee)](https://www.buymeacoffee.com/aamat09)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-ESP32-S3 BLE-to-MQTT bridge for older proprietary-BLE **NordicTrack / iFit treadmills** — Home Assistant auto-discovery.
+ESP32 BLE-to-MQTT bridge for older proprietary-BLE **NordicTrack / iFit treadmills** — Home Assistant auto-discovery.
 
 Connects to the treadmill over its proprietary iFit Bluetooth protocol (advertises as `I_TL`, service `00001533-1412-efde-1523-785feabcd123` — *not* FTMS), replays the host-polled command loop, decodes live telemetry, and publishes it via MQTT. Home Assistant discovers the treadmill automatically — no YAML required. Powered, it stays connected and streams hands-free: walk up, run, data lands in HA.
 
@@ -16,7 +16,7 @@ Connects to the treadmill over its proprietary iFit Bluetooth protocol (advertis
 
 - Proprietary iFit BLE protocol: GATT discovery, `nordictrack10` init handshake, host-polled **200 ms** loop (nothing is pushed — you must poll)
 - BLE polling cadence and MQTT telemetry publish cadence are independently configurable in `idf.py menuconfig`; MQTT publication is capped at a configurable 1–300 seconds.
-- Live telemetry decode (page `0x29`): speed, incline, elapsed time, distance — verified against the console (3 mph→482, 5 mph→804, 6 %→300)
+- Live telemetry decode (page `0x29`): speed and incline; the one-byte elapsed field is not verified as cumulative seconds
 - MQTT with Home Assistant auto-discovery (speed, incline, elapsed, distance, moving, connectivity)
 - **Weight-aware calories** (ACSM model) using your real smart-scale weight — see [`homeassistant/`](homeassistant/)
 - Dual provisioning: SoftAP captive portal **and** BLE GATT — WiFi + MQTT creds stored in NVS
@@ -25,13 +25,13 @@ Connects to the treadmill over its proprietary iFit Bluetooth protocol (advertis
 
 ## Supported Hardware
 
-- **Microcontroller**: Any **ESP32-S3** board (tested on an ESP32-S3 SuperMini), ≥4 MB flash
-- **Treadmill**: NordicTrack / ProForm / iFit machines using the older Nordic-Semi proprietary board (advertises `I_TL`, service `1533…`). Decode validated on a T-series console (firmware `2017.0908`).
+- **Microcontroller**: ESP32-S3 SuperMini, ESP32-C3 SuperMini, or Seeed Studio XIAO ESP32-C6 (≥4 MB flash); the C6 target is built and its Wi-Fi antenna paths have been tested.
+- **Treadmill**: NordicTrack / ProForm / iFit machines / Commercial LE, using the older Nordic-Semi proprietary board (advertises `I_TL`, service `1533…`). Telemetry decode was validated on a console running firmware `2017.0908`; compatibility with other models remains unverified.
 - **Power**: an always-on USB source (not the treadmill's USB) so the bridge is ready when you step on.
 
 ## Prerequisites
 
-- [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/) v5.3 or later
+- [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/) v5.3 or later
 - An MQTT broker (e.g., Mosquitto / EMQX)
 - Home Assistant with the MQTT integration enabled
 
@@ -41,17 +41,21 @@ Connects to the treadmill over its proprietary iFit Bluetooth protocol (advertis
 an ESP32-S3 or ESP32-C3 and press *Connect and install*; the image for your chip is picked
 automatically. Every tag rebuilds both images and republishes the page
 (`.github/workflows/flasher.yml`), and attaches them to the tag's release.
+The browser flasher does not currently include an ESP32-C6 image; build and flash the C6
+from ESP-IDF.
 
 ## Build & flash
 
 ```bash
 . $IDF_PATH/export.sh
-idf.py set-target esp32s3        # or esp32c3
+idf.py set-target esp32s3        # or esp32c3 / esp32c6
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
-On an **ESP32-C3**, `sdkconfig.defaults.esp32c3` is applied on top: the setup button is
-GPIO9 (the C3's BOOT button) and the LED is GPIO8.
+Target-specific defaults are applied on top of `sdkconfig.defaults`. The ESP32-C3
+SuperMini uses GPIO9 for its BOOT button and GPIO8 for its status LED. The Seeed
+XIAO ESP32-C6 uses GPIO9 for BOOT and its active-low user LED on GPIO15; these defaults
+are in `sdkconfig.defaults.esp32c6`.
 
 First boot → no creds → it starts SoftAP **`Treadmill-Setup`** (captive portal) and a BLE
 provisioning service. Enter WiFi + MQTT (host/port/user/pass); it reboots into RUN mode,
@@ -68,12 +72,13 @@ The cheap SuperMini boards need a little care when running WiFi + BLE together:
 - `CONFIG_SW_COEXIST_ENABLE=y`, and WiFi power-save is disabled at runtime for reliable BLE coexistence.
 - `CONFIG_TX_POWER_QDBM` (default 34 ≈ 8.5 dBm) — the on-board PCB antenna overdrives at max power and *reduces* reliability; tune on the bench.
 
-### Seeed Studio XIAO ESP32-C6 antenna
+### Seeed Studio XIAO ESP32-C6
 
-For the XIAO ESP32-C6, Wi-Fi startup explicitly enables the RF switch with
+The C6 target defaults configure the XIAO BOOT button and active-low user LED. Wi-Fi
+startup explicitly enables the RF switch with
 GPIO3 low, then selects the antenna with GPIO14. Choose **Internal ceramic
 antenna** (GPIO14 low, the default) or **External U.FL antenna** (GPIO14 high)
-in `idf.py menuconfig` under **Treadmill S3 Bridge**. This follows
+in `idf.py menuconfig` under **Treadmill Bridge**. This follows
 [Seeed's XIAO ESP32-C6 RF-switch instructions](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/).
 Select the external path only when an external antenna is connected.
 
@@ -86,6 +91,22 @@ Select the external path only when an external antenna is connected.
 - Add treadmill user attribution for a two-person household, starting with a
   Home Assistant user selector and investigating whether the treadmill BLE
   protocol exposes a reliable selected-profile identifier.
+- Create a read-only treadmill BLE diagnostic build that logs all notification
+  frames during initialization and polling to identify additional response
+  pages and available telemetry. Use only the known initialization/poll writes.
+- Move workout-derived metrics to Home Assistant. Keep the firmware focused on
+  publishing decoded speed and incline plus BLE availability; stop relying on
+  the wrapped byte-14 elapsed value and the current speed-times-elapsed distance
+  calculation. In HA, derive Moving from speed with a small noise threshold,
+  integrate speed over time for distance, and track moving duration for workout
+  elapsed time. Define behavior for pauses, session resets, and BLE/HA outages;
+  optionally estimate calories from speed, incline, and the selected user's
+  weight, clearly labeling them as estimates.
+- After a BLE disconnect, stop publishing cached speed/incline as current data
+  or mark them unavailable until a fresh telemetry page arrives; verify HA treats
+  stale readings correctly across disconnect and reconnect.
+- Reduce normal log noise by moving per-sample telemetry messages to debug level
+  while retaining connection, error, and periodic status messages at info level.
 
 ## Home Assistant
 

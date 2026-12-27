@@ -1,6 +1,6 @@
 # Home Assistant — treadmill fitness add-ons
 
-Companion HA config for the ESP32-S3 iFit treadmill bridge (`../firmware`). The
+Companion HA config for the ESP32 iFit treadmill bridge (`../firmware`). The
 firmware publishes live telemetry over MQTT with Home Assistant discovery; these
 files add **weight-aware calories** and a **Fitness dashboard** on top.
 
@@ -10,7 +10,7 @@ files add **weight-aware calories** and a **Fitness dashboard** on top.
 
 *Live "Run" view: speed / incline / burn gauges, session stats (distance, pace,
 calories from real body weight), and the workout speed profile — streaming
-treadmill → ESP32-S3 → MQTT → Home Assistant.*
+treadmill → ESP32 → MQTT → Home Assistant.*
 
 ## Files
 - `templates/treadmill_calories.yaml` — template sensors: `treadmill_burn_rate`

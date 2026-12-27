@@ -1,8 +1,8 @@
 /**
  * @file main.c
- * @brief Treadmill S3 Bridge -- boot orchestration.
+ * @brief Treadmill Bridge -- boot orchestration.
  *
- * Generic ESP32-S3 (SuperMini) BLE central to a NordicTrack/iFit "I_TL"
+ * ESP32 BLE central to a NordicTrack/iFit "I_TL"
  * treadmill. Publishes telemetry to MQTT with Home Assistant discovery.
  *
  * Two boot paths:
@@ -169,7 +169,7 @@ static void start_run_mode(void)
     }
 
     ESP_LOGI(TAG, "==================================================");
-    ESP_LOGI(TAG, "   Treadmill S3 Bridge running (RUN mode)");
+    ESP_LOGI(TAG, "   Treadmill Bridge running (RUN mode)");
     ESP_LOGI(TAG, "==================================================");
 
     /* 4. Poll/publish loop. */
@@ -226,7 +226,7 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "==================================================");
     ESP_LOGI(TAG, "   Treadmill Bridge");
-    ESP_LOGI(TAG, "   HW: %s (SuperMini)  Role: BLE central", CONFIG_IDF_TARGET);
+    ESP_LOGI(TAG, "   Target: %s  Role: BLE central", CONFIG_IDF_TARGET);
     ESP_LOGI(TAG, "==================================================");
 
     /* 1. NVS flash + config. */

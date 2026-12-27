@@ -1,8 +1,9 @@
-# ESP32-C3 overrides, applied by ESP-IDF after sdkconfig.defaults when the
-# target is esp32c3 (idf.py set-target esp32c3).
+# Seeed Studio XIAO ESP32-C6 board defaults, applied by ESP-IDF after
+# sdkconfig.defaults when the target is esp32c6 (idf.py set-target esp32c6).
 
-# The C3's BOOT button is GPIO9 (GPIO0 is the S3's). Held low at boot = PROV mode.
+# XIAO ESP32-C6 BOOT button. Held low at boot = PROV mode.
 CONFIG_FORCE_PROV_GPIO=9
 
-# C3 SuperMini: blue status LED on GPIO8
-CONFIG_LED_GPIO=8
+# XIAO ESP32-C6 user LED is active-low on GPIO15.
+CONFIG_LED_GPIO=15
+CONFIG_LED_ACTIVE_LOW=y

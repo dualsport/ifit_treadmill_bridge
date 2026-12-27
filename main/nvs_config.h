@@ -1,6 +1,6 @@
 /**
  * @file nvs_config.h
- * @brief NVS persistent configuration for the ESP32-S3 treadmill bridge.
+ * @brief NVS persistent configuration for the ESP32 treadmill bridge.
  *
  * Stores WiFi credentials, MQTT broker settings, topic prefix, and the
  * operating mode (PROV vs RUN). Written during provisioning (BLE GATTS or

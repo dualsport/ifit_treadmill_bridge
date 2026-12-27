@@ -6,7 +6,7 @@
 #   sensor.YOUR_BODY_WEIGHT  ->  your body-weight entity (e.g. from a smart scale).
 #   kg or lb both work — the unit is auto-detected from the entity's unit_of_measurement.
 #
-# Treadmill telemetry entities expected (from the ESP32-S3 bridge MQTT discovery):
+# Treadmill telemetry entities expected (from the ESP32 bridge MQTT discovery):
 #   sensor.ifit_treadmill_speed   (mph)
 #   sensor.ifit_treadmill_incline (%)
 
