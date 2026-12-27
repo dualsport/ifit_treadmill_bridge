@@ -1,4 +1,4 @@
-# nordictrack_t5
+# iFit Treadmill Bridge
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-%23FFDD00.svg?logo=buy-me-a-coffee)](https://www.buymeacoffee.com/aamat09)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -37,7 +37,7 @@ Connects to the treadmill over its proprietary iFit Bluetooth protocol (advertis
 
 ## Flash from the browser
 
-**<https://hms-homelab.github.io/nordictrack_t5/>** (Chrome or Edge on a desktop): plug in
+**<https://dualsport.github.io/ifit_treadmill_bridge/>** (Chrome or Edge on a desktop): plug in
 an ESP32-S3 or ESP32-C3 and press *Connect and install*; the image for your chip is picked
 automatically. Every tag rebuilds both images and republishes the page
 (`.github/workflows/flasher.yml`), and attaches them to the tag's release.
@@ -78,7 +78,7 @@ The C6 target defaults configure the XIAO BOOT button and active-low user LED. W
 startup explicitly enables the RF switch with
 GPIO3 low, then selects the antenna with GPIO14. Choose **Internal ceramic
 antenna** (GPIO14 low, the default) or **External U.FL antenna** (GPIO14 high)
-in `idf.py menuconfig` under **Treadmill Bridge**. This follows
+in `idf.py menuconfig` under **iFit Treadmill Bridge**. This follows
 [Seeed's XIAO ESP32-C6 RF-switch instructions](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/).
 Select the external path only when an external antenna is connected.
 

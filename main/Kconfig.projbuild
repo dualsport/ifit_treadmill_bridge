@@ -1,4 +1,4 @@
-menu "Treadmill Bridge"
+menu "iFit Treadmill Bridge"
 
     choice XIAO_C6_WIFI_ANTENNA
         prompt "XIAO ESP32-C6 Wi-Fi antenna"

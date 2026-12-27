@@ -171,7 +171,7 @@ static const char PORTAL_HTML[] =
     ".err{color:#F87171;}"
     "</style></head><body>"
     "<div class='card'>"
-    "<h1>Treadmill Bridge</h1>"
+    "<h1>iFit Treadmill Bridge</h1>"
     "<h2>WiFi &amp; MQTT Setup</h2>"
     "<form id='f' method='POST' action='/save'>"
     "<label>WiFi Network (SSID)</label>"

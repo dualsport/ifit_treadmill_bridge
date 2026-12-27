@@ -1,6 +1,6 @@
 /**
  * @file main.c
- * @brief Treadmill Bridge -- boot orchestration.
+ * @brief iFit Treadmill Bridge -- boot orchestration.
  *
  * ESP32 BLE central to a NordicTrack/iFit "I_TL"
  * treadmill. Publishes telemetry to MQTT with Home Assistant discovery.
@@ -169,7 +169,7 @@ static void start_run_mode(void)
     }
 
     ESP_LOGI(TAG, "==================================================");
-    ESP_LOGI(TAG, "   Treadmill Bridge running (RUN mode)");
+    ESP_LOGI(TAG, "   iFit Treadmill Bridge running (RUN mode)");
     ESP_LOGI(TAG, "==================================================");
 
     /* 4. Poll/publish loop. */
@@ -225,7 +225,7 @@ static void start_run_mode(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "==================================================");
-    ESP_LOGI(TAG, "   Treadmill Bridge");
+    ESP_LOGI(TAG, "   iFit Treadmill Bridge");
     ESP_LOGI(TAG, "   Target: %s  Role: BLE central", CONFIG_IDF_TARGET);
     ESP_LOGI(TAG, "==================================================");
 
