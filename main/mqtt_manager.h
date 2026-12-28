@@ -3,8 +3,8 @@
  * @brief MQTT client with Home Assistant discovery for treadmill telemetry.
  *
  * Connects to a broker, publishes Home Assistant MQTT discovery configs
- * once on connect, then publishes telemetry samples when requested by the
- * main loop.
+ * once on connect, then publishes raw telemetry samples when requested by the
+ * main loop. Derived workout metrics belong in Home Assistant.
  */
 
 #ifndef MQTT_MANAGER_H

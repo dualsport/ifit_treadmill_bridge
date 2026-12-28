@@ -1,0 +1,339 @@
+# Treadmill workout session state derived in Home Assistant.
+# Load this file as a Home Assistant package:
+#   homeassistant:
+#     packages: !include_dir_named packages
+# Copy it to config/packages/treadmill_session.yaml.
+
+input_number:
+  treadmill_pause_grace_minutes:
+    name: Treadmill resume grace period
+    min: 0.5
+    max: 60
+    step: 0.5
+    initial: 5
+    unit_of_measurement: min
+    icon: mdi:timer-sand
+
+  treadmill_moving_threshold_mph:
+    name: Treadmill moving threshold
+    min: 0
+    max: 1
+    step: 0.1
+    initial: 0.1
+    unit_of_measurement: mph
+    icon: mdi:speedometer
+
+  treadmill_stop_debounce_seconds:
+    name: Treadmill stop debounce
+    min: 0
+    max: 30
+    step: 1
+    initial: 3
+    unit_of_measurement: s
+    icon: mdi:timer-outline
+
+  treadmill_session_elapsed_seconds:
+    name: Treadmill session elapsed
+    min: 0
+    max: 604800
+    step: 10
+    initial: 0
+    unit_of_measurement: s
+    icon: mdi:timer
+
+  treadmill_session_distance_miles:
+    name: Treadmill session distance
+    min: 0
+    max: 1000
+    step: 0.001
+    initial: 0
+    unit_of_measurement: mi
+    icon: mdi:map-marker-distance
+
+  treadmill_session_calories:
+    name: Treadmill session calories
+    min: 0
+    max: 100000
+    step: 0.1
+    initial: 0
+    unit_of_measurement: kcal
+    icon: mdi:fire
+
+input_select:
+  treadmill_session_state:
+    name: Treadmill session state
+    options:
+      - idle
+      - active
+      - paused
+      - ended
+    initial: idle
+    icon: mdi:run
+
+input_button:
+  treadmill_reset_session:
+    name: Reset treadmill session
+    icon: mdi:restart
+
+  treadmill_end_session:
+    name: End treadmill session
+    icon: mdi:stop
+
+timer:
+  treadmill_resume_grace:
+    name: Treadmill resume grace
+    restore: true
+
+template:
+  - binary_sensor:
+      - name: "Treadmill Moving Derived"
+        unique_id: treadmill_moving_derived
+        device_class: running
+        availability: >
+          {{ is_state('binary_sensor.ifit_treadmill_connectivity', 'on')
+             and has_value('sensor.ifit_treadmill_speed') }}
+        state: >
+          {{ states('sensor.ifit_treadmill_speed') | float(0)
+             >= states('input_number.treadmill_moving_threshold_mph') | float(0.1) }}
+
+  - sensor:
+      - name: "Treadmill Session Elapsed"
+        unique_id: treadmill_session_elapsed
+        unit_of_measurement: s
+        state_class: total
+        device_class: duration
+        icon: mdi:timer
+        state: "{{ states('input_number.treadmill_session_elapsed_seconds') | float(0) | round(0) }}"
+
+      - name: "Treadmill Session Distance"
+        unique_id: treadmill_session_distance
+        unit_of_measurement: mi
+        state_class: total
+        device_class: distance
+        icon: mdi:map-marker-distance
+        state: "{{ states('input_number.treadmill_session_distance_miles') | float(0) | round(3) }}"
+
+      - name: "Treadmill Session Calories"
+        unique_id: treadmill_session_calories
+        unit_of_measurement: kcal
+        state_class: total
+        icon: mdi:fire
+        state: "{{ states('input_number.treadmill_session_calories') | float(0) | round(1) }}"
+
+      - name: "Treadmill Session Status"
+        unique_id: treadmill_session_status
+        icon: mdi:run
+        state: "{{ states('input_select.treadmill_session_state') }}"
+
+automation:
+  - alias: "Treadmill - Pause session when telemetry becomes unavailable"
+    id: treadmill_pause_on_connectivity_loss
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.ifit_treadmill_connectivity
+        to: "off"
+      - platform: state
+        entity_id: binary_sensor.ifit_treadmill_connectivity
+        to: "unavailable"
+    condition:
+      - condition: state
+        entity_id: input_select.treadmill_session_state
+        state: active
+    action:
+      - delay:
+          seconds: "{{ states('input_number.treadmill_stop_debounce_seconds') | int(3) }}"
+      - condition: state
+        entity_id: input_select.treadmill_session_state
+        state: active
+      - condition: template
+        value_template: >
+          {{ not is_state('binary_sensor.ifit_treadmill_connectivity', 'on') }}
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.treadmill_session_state
+        data:
+          option: paused
+      - service: timer.start
+        target:
+          entity_id: timer.treadmill_resume_grace
+        data:
+          duration: >
+            {{ (states('input_number.treadmill_pause_grace_minutes') | float(5) * 60) | int }}
+
+  - alias: "Treadmill - Start or resume session"
+    id: treadmill_start_or_resume_session
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.treadmill_moving_derived
+        to: "on"
+    condition:
+      - condition: state
+        entity_id: binary_sensor.ifit_treadmill_connectivity
+        state: "on"
+    action:
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: input_select.treadmill_session_state
+                state: paused
+            sequence:
+              - service: timer.cancel
+                target:
+                  entity_id: timer.treadmill_resume_grace
+              - service: input_select.select_option
+                target:
+                  entity_id: input_select.treadmill_session_state
+                data:
+                  option: active
+          - conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity_id: input_select.treadmill_session_state
+                    state: idle
+                  - condition: state
+                    entity_id: input_select.treadmill_session_state
+                    state: ended
+            sequence:
+              - service: input_number.set_value
+                target:
+                  entity_id:
+                    - input_number.treadmill_session_elapsed_seconds
+                    - input_number.treadmill_session_distance_miles
+                    - input_number.treadmill_session_calories
+                data:
+                  value: 0
+              - service: input_select.select_option
+                target:
+                  entity_id: input_select.treadmill_session_state
+                data:
+                  option: active
+
+  - alias: "Treadmill - Pause session"
+    id: treadmill_pause_session
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.treadmill_moving_derived
+        to: "off"
+    condition:
+      - condition: state
+        entity_id: input_select.treadmill_session_state
+        state: active
+    action:
+      - delay:
+          seconds: "{{ states('input_number.treadmill_stop_debounce_seconds') | int(3) }}"
+      - condition: state
+        entity_id: binary_sensor.treadmill_moving_derived
+        state: "off"
+      - condition: state
+        entity_id: input_select.treadmill_session_state
+        state: active
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.treadmill_session_state
+        data:
+          option: paused
+      - service: timer.start
+        target:
+          entity_id: timer.treadmill_resume_grace
+        data:
+          duration: >
+            {{ (states('input_number.treadmill_pause_grace_minutes') | float(5) * 60) | int }}
+
+  - alias: "Treadmill - End paused session after grace period"
+    id: treadmill_end_paused_session
+    mode: restart
+    trigger:
+      - platform: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.treadmill_resume_grace
+    condition:
+      - condition: state
+        entity_id: input_select.treadmill_session_state
+        state: paused
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.treadmill_session_state
+        data:
+          option: ended
+
+  - alias: "Treadmill - Accumulate active-session metrics"
+    id: treadmill_accumulate_session_metrics
+    mode: restart
+    trigger:
+      - platform: time_pattern
+        seconds: "/10"
+    condition:
+      - condition: state
+        entity_id: input_select.treadmill_session_state
+        state: active
+      - condition: state
+        entity_id: binary_sensor.treadmill_moving_derived
+        state: "on"
+      - condition: state
+        entity_id: binary_sensor.ifit_treadmill_connectivity
+        state: "on"
+    action:
+      - variables:
+          speed_mph: "{{ states('sensor.ifit_treadmill_speed') | float(0) }}"
+          calories_per_second: "{{ states('sensor.treadmill_burn_rate') | float(0) / 3600 }}"
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.treadmill_session_elapsed_seconds
+        data:
+          value: "{{ states('input_number.treadmill_session_elapsed_seconds') | float(0) + 10 }}"
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.treadmill_session_distance_miles
+        data:
+          value: "{{ states('input_number.treadmill_session_distance_miles') | float(0) + (speed_mph * 10 / 3600) }}"
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.treadmill_session_calories
+        data:
+          value: "{{ states('input_number.treadmill_session_calories') | float(0) + (calories_per_second * 10) }}"
+
+  - alias: "Treadmill - Reset session"
+    id: treadmill_reset_session
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: input_button.treadmill_reset_session
+    action:
+      - service: timer.cancel
+        target:
+          entity_id: timer.treadmill_resume_grace
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.treadmill_session_state
+        data:
+          option: idle
+      - service: input_number.set_value
+        target:
+          entity_id:
+            - input_number.treadmill_session_elapsed_seconds
+            - input_number.treadmill_session_distance_miles
+            - input_number.treadmill_session_calories
+        data:
+          value: 0
+
+  - alias: "Treadmill - End session"
+    id: treadmill_end_session
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: input_button.treadmill_end_session
+    action:
+      - service: timer.cancel
+        target:
+          entity_id: timer.treadmill_resume_grace
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.treadmill_session_state
+        data:
+          option: ended

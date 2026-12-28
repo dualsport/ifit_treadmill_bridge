@@ -2,9 +2,9 @@
  * @file mqtt_manager.c
  * @brief MQTT client with Home Assistant discovery for iFit treadmill telemetry.
  *
- * esp_mqtt_client based. Publishes Home Assistant MQTT discovery configs for six
- * entities (Speed, Incline, Elapsed, Distance, Moving, Connectivity) once on
- * connect, then publishes telemetry samples when requested by the main loop.
+ * esp_mqtt_client based. Publishes Home Assistant MQTT discovery configs for
+ * raw speed, incline, and connectivity once on connect, then publishes telemetry
+ * samples when requested by the main loop. Derived workout metrics belong in HA.
  *
  * A Last Will & Testament marks the device offline on the availability topic
  * ("<prefix>/availability"); "online" is published on connect.
@@ -55,9 +55,6 @@ static void log_mqtt_error(const char *event_name,
 /* Object IDs for each entity (used as the trailing topic segment + unique_id). */
 #define OBJ_SPEED      "speed"
 #define OBJ_INCLINE    "incline"
-#define OBJ_ELAPSED    "elapsed"
-#define OBJ_DISTANCE   "distance"
-#define OBJ_MOVING     "moving"
 #define OBJ_CONNECTED  "connected"
 
 /* km/h -> mph conversion factor. */
@@ -268,15 +265,19 @@ void mqtt_manager_publish_discovery(void)
                              "mph", "speed", "measurement");
     publish_discovery_entity("sensor", OBJ_INCLINE, "Incline",
                              "%", NULL, "measurement");
-    publish_discovery_entity("sensor", OBJ_ELAPSED, "Elapsed",
-                             "s", "duration", "measurement");
-    publish_discovery_entity("sensor", OBJ_DISTANCE, "Distance",
-                             "mi", "distance", "total_increasing");
-    /* Binary sensors */
-    publish_discovery_entity("binary_sensor", OBJ_MOVING, "Moving",
-                             NULL, "running", NULL);
     publish_discovery_entity("binary_sensor", OBJ_CONNECTED, "Connectivity",
                              NULL, "connectivity", NULL);
+
+    /* Remove retained discovery entries for metrics now derived by HA. */
+    static const char *legacy[] = {"elapsed", "distance", "moving"};
+    for (size_t i = 0; i < sizeof(legacy) / sizeof(legacy[0]); i++) {
+        char topic[128];
+        snprintf(topic, sizeof(topic),
+                 "homeassistant/%s/%s/%s/config",
+                 strcmp(legacy[i], "moving") == 0 ? "binary_sensor" : "sensor",
+                 device_id, legacy[i]);
+        esp_mqtt_client_publish(mqtt_client, topic, "", 0, 1, 1);
+    }
 }
 
 static void publish_state(const char *object_id, const char *payload)
@@ -308,18 +309,6 @@ void mqtt_manager_publish_telemetry(const treadmill_telemetry_t *t)
     /* Incline: percent grade. */
     snprintf(payload, sizeof(payload), "%.1f", t->incline_pct);
     publish_state(OBJ_INCLINE, payload);
-
-    /* Elapsed: seconds. */
-    snprintf(payload, sizeof(payload), "%u", (unsigned)t->elapsed_s);
-    publish_state(OBJ_ELAPSED, payload);
-
-    /* Distance: integrate speed (mph) over elapsed time -> miles. */
-    float distance_mi = speed_mph * ((float)t->elapsed_s / 3600.0f);
-    snprintf(payload, sizeof(payload), "%.3f", distance_mi);
-    publish_state(OBJ_DISTANCE, payload);
-
-    /* Moving (binary). */
-    publish_state(OBJ_MOVING, t->moving ? "ON" : "OFF");
 
     /* Connectivity (binary). */
     publish_state(OBJ_CONNECTED, t->connected ? "ON" : "OFF");

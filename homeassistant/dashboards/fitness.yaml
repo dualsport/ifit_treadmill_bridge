@@ -15,11 +15,18 @@ views:
     cards:
       - type: conditional
         conditions:
-          - entity: binary_sensor.ifit_treadmill_moving
+          - entity: binary_sensor.treadmill_moving_derived
             state: "on"
         card:
           type: markdown
           content: "## 🏃 Workout in progress"
+      - type: conditional
+        conditions:
+          - entity: input_select.treadmill_session_state
+            state: "paused"
+        card:
+          type: markdown
+          content: "## ⏸️ Workout paused — move within the configured grace period to resume"
       - type: grid
         columns: 3
         square: false
@@ -48,12 +55,21 @@ views:
         title: This session
         columns: 4
         entities:
-          - {entity: sensor.ifit_treadmill_distance, name: Distance}
-          - {entity: sensor.ifit_treadmill_elapsed, name: Time}
+          - {entity: sensor.treadmill_session_distance, name: Distance}
+          - {entity: sensor.treadmill_session_elapsed, name: Time}
           - {entity: sensor.treadmill_pace, name: Pace}
-          - {entity: sensor.treadmill_energy_today, name: Calories}
-          - {entity: binary_sensor.ifit_treadmill_moving, name: Moving}
+          - {entity: sensor.treadmill_session_calories, name: Calories}
+          - {entity: binary_sensor.treadmill_moving_derived, name: Moving}
           - {entity: binary_sensor.ifit_treadmill_connectivity, name: Link}
+      - type: entities
+        title: Session controls
+        entities:
+          - sensor.treadmill_session_status
+          - input_number.treadmill_pause_grace_minutes
+          - input_number.treadmill_moving_threshold_mph
+          - input_number.treadmill_stop_debounce_seconds
+          - input_button.treadmill_end_session
+          - input_button.treadmill_reset_session
       - type: history-graph
         title: Workout profile (last hour)
         hours_to_show: 1
@@ -100,7 +116,7 @@ views:
         period: day
         stat_types: [max]
         entities:
-          - sensor.ifit_treadmill_distance
+          - sensor.treadmill_session_distance
   - title: Suite
     path: suite
     icon: mdi:dumbbell
