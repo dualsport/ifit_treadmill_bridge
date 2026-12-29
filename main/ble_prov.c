@@ -203,7 +203,13 @@ bool ble_prov_parse_config(const char *json_str, size_t len)
                  ? mqtt_host->valuestring : "(unset)");
 
     /* Switch to RUN mode for the next boot. */
-    nvs_config_set_op_mode(OP_MODE_RUN);
+    esp_err_t mode_err = nvs_config_set_op_mode(OP_MODE_RUN);
+    if (mode_err != ESP_OK) {
+        ESP_LOGE(TAG, "Could not persist RUN mode: %s",
+                 esp_err_to_name(mode_err));
+        cJSON_Delete(root);
+        return false;
+    }
 
     cJSON_Delete(root);
     return true;

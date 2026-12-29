@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "esp_err.h"
 
 /**
  * Operating mode persisted in NVS.
@@ -56,7 +57,7 @@ void nvs_config_set_topic_prefix(const char *prefix);
 
 /* Operating mode (key: op_mode) */
 op_mode_t nvs_config_get_op_mode(void);
-void nvs_config_set_op_mode(op_mode_t mode);
+esp_err_t nvs_config_set_op_mode(op_mode_t mode);
 
 /* Erase all keys in the namespace (factory reset -> back to PROV). */
 void nvs_config_clear(void);

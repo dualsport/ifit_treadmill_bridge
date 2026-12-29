@@ -16,6 +16,7 @@ typedef enum {
     LED_PROV,        /* Provisioning / waiting for config */
     LED_CONNECTING,  /* Connecting WiFi / MQTT / treadmill BLE */
     LED_STREAMING,   /* Connected and publishing telemetry */
+    LED_PROV_CONFIRM, /* Long-press accepted; entering provisioning */
     LED_ERROR        /* Fault condition */
 } led_state_t;
 

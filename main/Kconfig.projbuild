@@ -42,7 +42,8 @@ menu "iFit Treadmill Bridge"
         default 9 if IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32C6
         default 0
         help
-            Hold this GPIO low at boot to force PROV mode (clear config).
+            Hold this GPIO low at boot to force PROV mode. Stored credentials
+            are preserved until replacement settings are saved.
             GPIO9 is the BOOT button on the supported C3/C6 boards; GPIO0 is
             the BOOT button on the S3 SuperMini.
 

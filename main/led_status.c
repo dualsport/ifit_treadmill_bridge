@@ -38,6 +38,8 @@ static const uint8_t pat_prov[]       = { 1,1,1,1,1, 0,0,0,0,0 };
 static const uint8_t pat_connecting[] = { 1,1, 0,0 };
 /* STREAMING: solid with a brief heartbeat dip (mostly on) */
 static const uint8_t pat_streaming[]  = { 1,1,1,1,1,1,1,1,1, 0 };
+/* Provisioning request accepted: three quick flashes, then a short pause. */
+static const uint8_t pat_prov_confirm[] = { 1,0,1,0,1,0,0,0,0,0 };
 /* ERROR: double-blink then a longer pause */
 static const uint8_t pat_error[]      = { 1, 0, 1, 0, 0,0,0,0,0,0 };
 
@@ -57,6 +59,8 @@ static led_pattern_t pattern_for(led_state_t state)
             return (led_pattern_t){ pat_connecting, sizeof(pat_connecting) };
         case LED_STREAMING:
             return (led_pattern_t){ pat_streaming, sizeof(pat_streaming) };
+        case LED_PROV_CONFIRM:
+            return (led_pattern_t){ pat_prov_confirm, sizeof(pat_prov_confirm) };
         case LED_ERROR:
             return (led_pattern_t){ pat_error, sizeof(pat_error) };
         case LED_PROV:

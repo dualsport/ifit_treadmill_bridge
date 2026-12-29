@@ -55,6 +55,14 @@ If WiFi is temporarily unavailable, saved credentials are retained, the bridge c
 starting BLE, WiFi retries in the background with backoff, and MQTT reconnects when
 networking returns.
 
+### Re-entering provisioning while running
+
+Hold the board's **BOOT button for 5 seconds**. The status LED flashes three times to
+confirm the request, the bridge saves PROV mode, and it reboots into the captive portal.
+Existing WiFi and MQTT settings are retained while the portal is open. Saving replacement
+settings switches the device back to RUN mode; if you reboot without saving, it returns
+to the portal.
+
 ### ESP32-S3 notes
 
 The cheap SuperMini boards need a little care when running WiFi + BLE together:
@@ -75,16 +83,9 @@ Select the external path only when an external antenna is connected.
 
 ## TODO
 
-- Add a runtime provisioning trigger: a debounced 5-second BOOT-button hold
-  should visibly confirm the request, persist PROV mode, and reboot into the
-  captive portal. Preserve existing WiFi credentials until replacement settings
-  are saved, and make startup honor the persisted provisioning mode.
 - Add treadmill user attribution for a two-person household, starting with a
   Home Assistant user selector and investigating whether the treadmill BLE
   protocol exposes a reliable selected-profile identifier.
-- Create a read-only treadmill BLE diagnostic build that logs all notification
-  frames during initialization and polling to identify additional response
-  pages and available telemetry. Use only the known initialization/poll writes.
 - Move workout-derived metrics to Home Assistant. Keep the firmware focused on
   publishing decoded speed and incline plus BLE availability; stop relying on
   the wrapped byte-14 elapsed value and the current speed-times-elapsed distance

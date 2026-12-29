@@ -191,13 +191,30 @@ op_mode_t nvs_config_get_op_mode(void)
     return (val == OP_MODE_RUN) ? OP_MODE_RUN : OP_MODE_PROV;
 }
 
-void nvs_config_set_op_mode(op_mode_t mode)
+esp_err_t nvs_config_set_op_mode(op_mode_t mode)
 {
-    if (!s_nvs) return;
-    nvs_set_u8(s_nvs, "op_mode", (uint8_t)mode);
-    nvs_commit(s_nvs);
+    if (!s_nvs) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (mode != OP_MODE_PROV && mode != OP_MODE_RUN) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    esp_err_t ret = nvs_set_u8(s_nvs, "op_mode", (uint8_t)mode);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to set operating mode: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    ret = nvs_commit(s_nvs);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to commit operating mode: %s",
+                 esp_err_to_name(ret));
+        return ret;
+    }
+
     ESP_LOGI(TAG, "Operating mode set to %s",
              mode == OP_MODE_RUN ? "RUN" : "PROV");
+    return ESP_OK;
 }
 
 /* --------------- Factory reset --------------- */

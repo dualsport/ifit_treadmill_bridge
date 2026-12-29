@@ -346,7 +346,14 @@ static esp_err_t handle_save(httpd_req_t *req)
     }
 
     /* Switch to RUN mode on next boot */
-    nvs_config_set_op_mode(OP_MODE_RUN);
+    esp_err_t mode_err = nvs_config_set_op_mode(OP_MODE_RUN);
+    if (mode_err != ESP_OK) {
+        ESP_LOGE(TAG, "Could not persist RUN mode: %s",
+                 esp_err_to_name(mode_err));
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                            "Could not save operating mode");
+        return mode_err;
+    }
 
     httpd_resp_send(req, "Saved! Rebooting...", HTTPD_RESP_USE_STRLEN);
     /* Kill DNS server before rebooting into STA mode */

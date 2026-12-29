@@ -5,13 +5,14 @@
  * ESP32 BLE central to a NordicTrack/iFit "I_TL"
  * treadmill. Publishes telemetry to MQTT with Home Assistant discovery.
  *
- * Two boot paths:
- *   PROV mode -- no WiFi creds, or FORCE_PROV button held low at boot:
+ * Boot paths:
+ *   PROV mode -- persisted PROV mode, no WiFi creds, or FORCE_PROV held low:
  *                LED_PROV, BLE GATTS provisioning + SoftAP captive portal.
  *                captive_portal_start() blocks until a valid config is saved
  *                and the device reboots into RUN mode.
  *   RUN  mode -- provisioned: LED_CONNECTING, WiFi STA connect, MQTT client,
- *                BLE GATTC to the treadmill, then a poll/publish loop.
+ *                BLE GATTC to the treadmill, then a poll/publish loop. A
+ *                debounced 5-second BOOT hold persists PROV mode and reboots.
  */
 
 #include <stdio.h>
@@ -37,6 +38,22 @@
 static const char *TAG = "MAIN";
 
 #define WIFI_CONNECT_TIMEOUT_MS 30000
+#define PROV_BUTTON_DEBOUNCE_MS 50
+#define PROV_BUTTON_HOLD_MS 5000
+#define PROV_CONFIRMATION_MS 700
+#define PROV_BUTTON_POLL_MS 20
+
+static esp_err_t configure_prov_button(void)
+{
+    const gpio_config_t io = {
+        .pin_bit_mask = (1ULL << CONFIG_FORCE_PROV_GPIO),
+        .mode         = GPIO_MODE_INPUT,
+        .pull_up_en   = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE,
+    };
+    return gpio_config(&io);
+}
 
 /**
  * @brief Read the force-provisioning button (CONFIG_FORCE_PROV_GPIO).
@@ -44,17 +61,6 @@ static const char *TAG = "MAIN";
  */
 static bool force_prov_requested(void)
 {
-    gpio_config_t io = {
-        .pin_bit_mask = (1ULL << CONFIG_FORCE_PROV_GPIO),
-        .mode         = GPIO_MODE_INPUT,
-        .pull_up_en   = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type    = GPIO_INTR_DISABLE,
-    };
-    if (gpio_config(&io) != ESP_OK) {
-        return false;
-    }
-
     /* Let the pull-up settle, then debounce: require a sustained low. */
     vTaskDelay(pdMS_TO_TICKS(20));
     for (int i = 0; i < 5; i++) {
@@ -66,6 +72,69 @@ static bool force_prov_requested(void)
     return true;
 }
 
+static void provisioning_button_task(void *arg)
+{
+    (void)arg;
+    const TickType_t debounce_ticks =
+        pdMS_TO_TICKS(PROV_BUTTON_DEBOUNCE_MS);
+    const TickType_t hold_ticks = pdMS_TO_TICKS(PROV_BUTTON_HOLD_MS);
+    bool debounce_active = false;
+    bool button_pressed = false;
+    bool release_debounce_active = false;
+    TickType_t low_since = 0;
+    TickType_t pressed_since = 0;
+    TickType_t high_since = 0;
+
+    for (;;) {
+        TickType_t now = xTaskGetTickCount();
+        int level = gpio_get_level(CONFIG_FORCE_PROV_GPIO);
+
+        if (!button_pressed) {
+            if (level == 0) {
+                if (!debounce_active) {
+                    debounce_active = true;
+                    low_since = now;
+                } else if ((now - low_since) >= debounce_ticks) {
+                    button_pressed = true;
+                    pressed_since = low_since;
+                    debounce_active = false;
+                }
+            } else {
+                debounce_active = false;
+            }
+        } else if (level == 0) {
+            release_debounce_active = false;
+            if ((now - pressed_since) >= hold_ticks) {
+                ESP_LOGW(TAG, "BOOT held for 5 seconds; requesting PROV mode");
+                led_status_set(LED_PROV_CONFIRM);
+
+                esp_err_t ret = nvs_config_set_op_mode(OP_MODE_PROV);
+                if (ret != ESP_OK) {
+                    ESP_LOGE(TAG,
+                             "Cannot persist PROV mode; staying in RUN mode");
+                    led_status_set(LED_ERROR);
+                    vTaskDelete(NULL);
+                    return;
+                }
+
+                vTaskDelay(pdMS_TO_TICKS(PROV_CONFIRMATION_MS));
+                ESP_LOGI(TAG, "Rebooting into persisted PROV mode");
+                esp_restart();
+            }
+        } else {
+            if (!release_debounce_active) {
+                release_debounce_active = true;
+                high_since = now;
+            } else if ((now - high_since) >= debounce_ticks) {
+                button_pressed = false;
+                release_debounce_active = false;
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(PROV_BUTTON_POLL_MS));
+    }
+}
+
 /**
  * @brief Enter PROV mode: BLE GATTS provisioning + SoftAP captive portal.
  *        captive_portal_start() blocks; on a saved config the device reboots.
@@ -75,7 +144,11 @@ static void start_prov_mode(void)
     ESP_LOGI(TAG, "Entering PROV mode (BLE provisioning + captive portal)");
     led_status_set(LED_PROV);
 
-    nvs_config_set_op_mode(OP_MODE_PROV);
+    esp_err_t mode_err = nvs_config_set_op_mode(OP_MODE_PROV);
+    if (mode_err != ESP_OK) {
+        ESP_LOGE(TAG, "Could not persist PROV mode: %s",
+                 esp_err_to_name(mode_err));
+    }
 
     esp_err_t ret = ble_prov_init(false);
     if (ret != ESP_OK) {
@@ -135,7 +208,13 @@ static void start_run_mode(void)
     if (!nvs_config_get_mqtt_host(mqtt_host, sizeof(mqtt_host)) ||
         mqtt_host[0] == '\0') {
         ESP_LOGE(TAG, "No MQTT host configured -- rebooting to portal");
-        nvs_config_set_op_mode(OP_MODE_PROV);
+        ret = nvs_config_set_op_mode(OP_MODE_PROV);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Could not persist PROV mode: %s",
+                     esp_err_to_name(ret));
+            led_status_set(LED_ERROR);
+            return;
+        }
         vTaskDelay(pdMS_TO_TICKS(2000));
         esp_restart();
         return;
@@ -244,15 +323,38 @@ void app_main(void)
     /* 2. Status LED. */
     led_status_init();
 
-    /* 3. Decide boot path. */
-    bool force_prov = force_prov_requested();
+    /* 3. Configure BOOT input and decide boot path. */
+    ret = configure_prov_button();
+    bool prov_button_ready = ret == ESP_OK;
+    if (!prov_button_ready) {
+        ESP_LOGE(TAG, "Could not configure BOOT button GPIO: %s",
+                 esp_err_to_name(ret));
+    }
+
+    bool force_prov = prov_button_ready && force_prov_requested();
+    op_mode_t stored_mode = nvs_config_get_op_mode();
+    bool has_wifi = nvs_config_has_wifi();
     if (force_prov) {
         ESP_LOGW(TAG, "Force-provisioning button held -- entering PROV mode");
     }
 
-    if (force_prov || !nvs_config_has_wifi()) {
+    if (force_prov || stored_mode == OP_MODE_PROV || !has_wifi) {
+        if (!force_prov && stored_mode == OP_MODE_PROV && has_wifi) {
+            ESP_LOGI(TAG,
+                     "Persisted PROV mode selected; stored WiFi credentials are retained");
+        }
         start_prov_mode();
         return; /* captive_portal_start() blocks; reached only if it returns. */
+    }
+
+    if (prov_button_ready) {
+        if (xTaskCreate(provisioning_button_task, "prov_button", 4096, NULL,
+                        5, NULL) != pdPASS) {
+            ESP_LOGE(TAG,
+                     "Could not start runtime BOOT-button monitor; continuing without it");
+        }
+    } else {
+        ESP_LOGW(TAG, "Runtime BOOT-button provisioning is unavailable");
     }
 
     start_run_mode();
