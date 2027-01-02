@@ -83,17 +83,9 @@ Select the external path only when an external antenna is connected.
 
 ## TODO
 
-- Add treadmill user attribution for a two-person household, starting with a
-  Home Assistant user selector and investigating whether the treadmill BLE
-  protocol exposes a reliable selected-profile identifier.
-- Move workout-derived metrics to Home Assistant. Keep the firmware focused on
-  publishing decoded speed and incline plus BLE availability; stop relying on
-  the wrapped byte-14 elapsed value and the current speed-times-elapsed distance
-  calculation. In HA, derive Moving from speed with a small noise threshold,
-  integrate speed over time for distance, and track moving duration for workout
-  elapsed time. Define behavior for pauses, session resets, and BLE/HA outages;
-  optionally estimate calories from speed, incline, and the selected user's
-  weight, clearly labeling them as estimates.
+- Investigate whether the treadmill BLE protocol exposes a reliable selected-profile
+  identifier. Home Assistant now supports selecting one of two users and configuring
+  each person's weight for calorie estimates.
 - After a BLE disconnect, stop publishing cached speed/incline as current data
   or mark them unavailable until a fresh telemetry page arrives; verify HA treats
   stale readings correctly across disconnect and reconnect.
@@ -106,9 +98,9 @@ Select the external path only when an external antenna is connected.
 
 ## Home Assistant
 
-The firmware publishes discovery automatically. Add weight-aware calories + a ready-made
-**Fitness dashboard** from [`homeassistant/`](homeassistant/) (set your scale's weight entity
-in one placeholder).
+The firmware publishes discovery automatically. Add weight-aware calorie estimates and
+a ready-made **Fitness dashboard** from [`homeassistant/`](homeassistant/). Configure
+the two users' weights directly in the dashboard; no scale integration is required.
 
 ## Enclosure (3D-printed)
 

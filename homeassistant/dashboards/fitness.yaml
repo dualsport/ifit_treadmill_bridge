@@ -3,10 +3,7 @@
 #         Raw configuration editor -> paste this -> Save.
 # (Or register as a YAML dashboard in configuration.yaml under lovelace: dashboards:.)
 #
-# >>> REPLACE THE PLACEHOLDERS in the "Body" view <<<
-#   sensor.YOUR_BODY_WEIGHT       -> your scale weight entity
-#   (optional) the other body-composition cards reference your scale's entities;
-#   delete them or swap to yours.
+# Set both weights in the Body view and choose the treadmill user on the Run view.
 title: Fitness
 views:
   - title: Run
@@ -64,6 +61,7 @@ views:
       - type: entities
         title: Session controls
         entities:
+          - input_select.treadmill_user
           - sensor.treadmill_session_status
           - input_number.treadmill_pause_grace_minutes
           - input_number.treadmill_moving_threshold_mph
@@ -79,26 +77,14 @@ views:
           - sensor.treadmill_burn_rate
   - title: Body
     path: body
-    icon: mdi:scale-bathroom
+    icon: mdi:account-multiple
     cards:
-      # >>> Replace sensor.YOUR_BODY_WEIGHT with your scale's weight entity. <<<
-      # The other rows are optional body-composition metrics — swap to your
-      # scale's entities or delete.
-      - type: glance
-        title: Current body
-        columns: 3
+      - type: entities
+        title: Treadmill users
         entities:
-          - {entity: sensor.YOUR_BODY_WEIGHT, name: Weight}
-          # - {entity: sensor.YOUR_BODY_FAT, name: Body Fat}
-          # - {entity: sensor.YOUR_MUSCLE_MASS, name: Muscle}
-          # - {entity: sensor.YOUR_BMI, name: BMI}
-          # - {entity: sensor.YOUR_BMR, name: BMR}
-          # - {entity: sensor.YOUR_BODY_WATER, name: Water}
-      - type: history-graph
-        title: Weight trend
-        hours_to_show: 720
-        entities:
-          - sensor.YOUR_BODY_WEIGHT
+          - input_select.treadmill_user
+          - input_number.treadmill_person_1_weight_lb
+          - input_number.treadmill_person_2_weight_lb
   - title: Trends
     path: trends
     icon: mdi:chart-line
@@ -127,7 +113,7 @@ views:
 
           - ✅ **Treadmill** — live speed/incline/calories (this dashboard)
 
-          - ✅ **Body** — weight / composition (your scale)
+          - ✅ **Body** — adjustable weights for treadmill users
 
           - 🔜 **Home gym** — sets / reps / weight / power (planned node)
 

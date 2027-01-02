@@ -2,9 +2,8 @@
 # Drop this in your HA `templates/` dir (config has: template: !include_dir_merge_list templates/)
 # then Developer Tools -> YAML -> Template entities -> Reload.
 #
-# >>> REPLACE THE PLACEHOLDER <<<
-#   sensor.YOUR_BODY_WEIGHT  ->  your body-weight entity (e.g. from a smart scale).
-#   kg or lb both work — the unit is auto-detected from the entity's unit_of_measurement.
+# Configure both weights in the Fitness dashboard's Body view and select the
+# treadmill user before starting a workout.
 #
 # Treadmill telemetry entities expected (from the ESP32 bridge MQTT discovery):
 #   sensor.ifit_treadmill_speed   (mph)
@@ -17,15 +16,20 @@
       state_class: measurement
       icon: mdi:fire
       availability: >
+        {% set user = states('input_select.treadmill_user') %}
+        {% set weight_entity = 'input_number.treadmill_person_1_weight_lb'
+           if user == 'Conrad' else 'input_number.treadmill_person_2_weight_lb' %}
         {{ is_state('binary_sensor.ifit_treadmill_connectivity', 'on')
            and has_value('sensor.ifit_treadmill_speed')
-           and has_value('sensor.YOUR_BODY_WEIGHT') }}
+           and user in ['Conrad', 'Michelle']
+           and (states(weight_entity) | float(0)) > 0 }}
       state: >
         {% set mph = states('sensor.ifit_treadmill_speed') | float(0) %}
         {% set grade = (states('sensor.ifit_treadmill_incline') | float(0)) / 100 %}
-        {% set w = states('sensor.YOUR_BODY_WEIGHT') | float(0) %}
-        {% set unit = state_attr('sensor.YOUR_BODY_WEIGHT','unit_of_measurement') %}
-        {% set wkg = (w * 0.453592) if (unit in ['lb','lbs']) else w %}
+        {% set user = states('input_select.treadmill_user') %}
+        {% set weight_entity = 'input_number.treadmill_person_1_weight_lb'
+           if user == 'Conrad' else 'input_number.treadmill_person_2_weight_lb' %}
+        {% set wkg = (states(weight_entity) | float(0)) * 0.453592 %}
         {% if mph <= 0 or wkg <= 0 %} 0
         {% else %}
           {% set s = mph * 26.8224 %}

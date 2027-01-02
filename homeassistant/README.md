@@ -9,8 +9,8 @@ derive workout session metrics and add a **Fitness dashboard**.
 </p>
 
 *Live "Run" view: speed / incline / burn gauges, session stats (distance, pace,
-calories from real body weight), and the workout speed profile — streaming
-treadmill → ESP32 → MQTT → Home Assistant.*
+calories based on the selected user's configured weight), and the workout speed
+profile — streaming treadmill → ESP32 → MQTT → Home Assistant.*
 
 ## Files
 - `templates/treadmill_calories.yaml` — template sensors: `treadmill_burn_rate`
@@ -19,16 +19,19 @@ treadmill → ESP32 → MQTT → Home Assistant.*
   time, distance, calories, state, and reset/end controls.
 - `dashboards/fitness.yaml` — 4-view dashboard (Run / Body / Trends / Suite).
 
-## One thing to set: your weight entity
-Both files have a placeholder **`sensor.YOUR_BODY_WEIGHT`** — replace it with your
-body-weight entity (e.g. from a smart scale). kg or lb both work; the unit is
-auto-detected. In the dashboard's *Body* view, optional body-composition rows are
-commented out — swap in your scale's entities or delete them.
+## Set up the two treadmill users
+The package creates adjustable weights for **Conrad** and **Michelle** in pounds,
+plus a treadmill-user selector. Set both weights in the dashboard's *Body* view, then
+select the person using the treadmill in the *Run* view before starting a workout. The
+selected weight is used for the estimated calorie rate and session calories. The helpers
+restore their values across Home Assistant restarts. To change the labels, update the
+options in `treadmill_session.yaml` and the matching user checks in
+`templates/treadmill_calories.yaml`.
 
 ## Install
 1. Copy `templates/treadmill_calories.yaml` into your HA `config/templates/` dir
-   (config must include `template: !include_dir_merge_list templates/`), edit the
-   weight placeholder, then **Developer Tools → YAML → Template entities → Reload**.
+   (config must include `template: !include_dir_merge_list templates/`), then
+   **Developer Tools → YAML → Template entities → Reload**.
 2. Copy `treadmill_session.yaml` to `config/packages/`, enable packages with
    `homeassistant: packages: !include_dir_named packages`, then restart HA.
 3. Dashboard: **Settings → Dashboards → Add → New from scratch →** open → ✏️ → ⋮ →
@@ -54,7 +57,8 @@ commented out — swap in your scale's entities or delete them.
 - Use the reset or end buttons on the dashboard to control the session manually.
 
 ## Calorie model
-ACSM walking/running metabolic equations → VO₂ → kcal, scaled by your live weight:
+ACSM walking/running metabolic equations → VO₂ → kcal, scaled by the selected person's
+configured weight (pounds are converted to kilograms for the calculation):
 `kcal/min = VO₂(ml/kg/min) × weight_kg / 1000 × 5`, integrated over time. Because it
-uses your real weight (not the treadmill's default-weight guess), it's accurate and
+uses a configured weight (not the treadmill's default-weight guess), it's an estimate
 suitable as the "active energy" for an Apple Health / Health Connect workout.
