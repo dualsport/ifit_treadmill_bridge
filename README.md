@@ -83,14 +83,8 @@ Select the external path only when an external antenna is connected.
 
 ## TODO
 
-- Investigate whether the treadmill BLE protocol exposes a reliable selected-profile
-  identifier. Home Assistant now supports selecting one of two users and configuring
-  each person's weight for calorie estimates.
-- After a BLE disconnect, stop publishing cached speed/incline as current data
-  or mark them unavailable until a fresh telemetry page arrives; verify HA treats
-  stale readings correctly across disconnect and reconnect.
-- Reduce normal log noise by moving per-sample telemetry messages to debug level
-  while retaining connection, error, and periodic status messages at info level.
+- Verify in Home Assistant that the 3-second telemetry freshness grace behaves as
+  expected during brief and prolonged BLE disconnect/reconnect cycles.
 - Implement and validate browser flashing with ESP Web Tools for the supported
   ESP32-S3, ESP32-C3, and ESP32-C6 targets. Build the target-specific images and
   manifest, publish the flasher page, preserve saved Wi-Fi/MQTT settings during

@@ -23,8 +23,10 @@ typedef struct {
     float    speed_kmh;    /* Belt speed in km/h */
     float    incline_pct;  /* Incline grade as a percentage */
     uint32_t elapsed_s;    /* Elapsed workout time in seconds */
+    int64_t  received_at_us; /* Monotonic time of the latest valid page */
     bool     moving;       /* true if the belt is currently moving */
     bool     connected;    /* true if the BLE link is up */
+    bool     telemetry_available; /* Fresh telemetry within the grace period */
 } treadmill_telemetry_t;
 
 /**

@@ -26,7 +26,8 @@ select the person using the treadmill in the *Run* view before starting a workou
 selected weight is used for the estimated calorie rate and session calories. The helpers
 restore their values across Home Assistant restarts. To change the labels, update the
 options in `treadmill_session.yaml` and the matching user checks in
-`templates/treadmill_calories.yaml`.
+`templates/treadmill_calories.yaml`. User attribution comes from this Home Assistant
+selection; the treadmill does not provide a user or profile identifier over BLE.
 
 ## Install
 1. Copy `templates/treadmill_calories.yaml` into your HA `config/templates/` dir
@@ -48,6 +49,11 @@ options in `treadmill_session.yaml` and the matching user checks in
 ## Session behavior
 - The derived Moving sensor requires speed at or above the configurable
   `input_number.treadmill_moving_threshold_mph` threshold.
+- BLE connectivity is reported immediately for diagnostics, while speed and
+  incline remain available through brief link drops. If no fresh telemetry page
+  arrives for 3 seconds, those readings become unavailable until a new page arrives.
+- A disconnect shorter than the telemetry grace period does not pause or interrupt
+  session metric accumulation; longer disconnects pause the session.
 - A stop is debounced by `input_number.treadmill_stop_debounce_seconds`.
 - Pausing freezes elapsed time, distance, and calories.
 - Returning to speed within `input_number.treadmill_pause_grace_minutes` resumes

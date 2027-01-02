@@ -35,6 +35,16 @@ esp_err_t mqtt_manager_init(const char *host, int port,
 void mqtt_manager_publish_telemetry(const treadmill_telemetry_t *t);
 
 /**
+ * @brief Publish the current BLE link state independently of telemetry freshness.
+ */
+void mqtt_manager_publish_connectivity(bool connected);
+
+/**
+ * @brief Mark treadmill telemetry stale without changing the BLE link entity.
+ */
+void mqtt_manager_mark_telemetry_stale(void);
+
+/**
  * @brief Publish Home Assistant MQTT discovery configs for all entities.
  *        Call once after the broker connection is established.
  */

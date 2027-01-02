@@ -23,6 +23,7 @@
 #include "esp_system.h"
 #include "esp_log.h"
 #include "esp_err.h"
+#include "esp_timer.h"
 #include "nvs_flash.h"
 #include "driver/gpio.h"
 
@@ -38,6 +39,7 @@
 static const char *TAG = "MAIN";
 
 #define WIFI_CONNECT_TIMEOUT_MS 30000
+#define TELEMETRY_STALE_GRACE_US 3000000LL
 #define PROV_BUTTON_DEBOUNCE_MS 50
 #define PROV_BUTTON_HOLD_MS 5000
 #define PROV_CONFIRMATION_MS 700
@@ -253,12 +255,14 @@ static void start_run_mode(void)
 
     /* 4. Poll/publish loop. */
     bool last_ble_connected  = false;
+    bool last_mqtt_connected = false;
 
     const TickType_t poll_ticks = pdMS_TO_TICKS(CONFIG_POLL_INTERVAL_MS);
     const TickType_t mqtt_publish_ticks =
         pdMS_TO_TICKS(CONFIG_MQTT_TELEMETRY_PUBLISH_INTERVAL_S * 1000);
     TickType_t last_mqtt_publish = 0;
     TickType_t last_status_log  = xTaskGetTickCount();
+    bool telemetry_was_stale = true;
 
     while (1) {
         bool ble_connected  = ble_treadmill_is_connected();
@@ -272,18 +276,36 @@ static void start_run_mode(void)
         }
 
         /* LED reflects the BLE link state. */
-        if (ble_connected != last_ble_connected) {
+        bool ble_state_changed = ble_connected != last_ble_connected;
+        if (ble_state_changed) {
             led_status_set(ble_connected ? LED_STREAMING : LED_CONNECTING);
             last_ble_connected = ble_connected;
         }
+        if (mqtt_connected && (ble_state_changed || !last_mqtt_connected)) {
+            mqtt_manager_publish_connectivity(ble_connected);
+        }
+        last_mqtt_connected = mqtt_connected;
 
         /* Sample telemetry and publish. */
         treadmill_telemetry_t t;
-        if (ble_treadmill_get(&t) && mqtt_connected &&
-            (now - last_mqtt_publish) >= mqtt_publish_ticks) {
+        if (ble_treadmill_get(&t)) {
             t.connected = ble_connected;
-            mqtt_manager_publish_telemetry(&t);
-            last_mqtt_publish = now;
+            int64_t telemetry_age_us = esp_timer_get_time() - t.received_at_us;
+            t.telemetry_available =
+                t.received_at_us > 0 && telemetry_age_us >= 0 &&
+                telemetry_age_us <= TELEMETRY_STALE_GRACE_US;
+            if (!t.telemetry_available) {
+                telemetry_was_stale = true;
+                if (mqtt_connected) {
+                    mqtt_manager_mark_telemetry_stale();
+                }
+            } else if (mqtt_connected &&
+                       (telemetry_was_stale ||
+                        (now - last_mqtt_publish) >= mqtt_publish_ticks)) {
+                mqtt_manager_publish_telemetry(&t);
+                last_mqtt_publish = now;
+                telemetry_was_stale = false;
+            }
         }
 
         /* Periodic status log (every ~10s). */

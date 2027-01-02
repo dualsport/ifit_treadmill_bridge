@@ -19,8 +19,7 @@
         {% set user = states('input_select.treadmill_user') %}
         {% set weight_entity = 'input_number.treadmill_person_1_weight_lb'
            if user == 'Conrad' else 'input_number.treadmill_person_2_weight_lb' %}
-        {{ is_state('binary_sensor.ifit_treadmill_connectivity', 'on')
-           and has_value('sensor.ifit_treadmill_speed')
+        {{ has_value('sensor.ifit_treadmill_speed')
            and user in ['Conrad', 'Michelle']
            and (states(weight_entity) | float(0)) > 0 }}
       state: >
@@ -46,8 +45,7 @@
       unit_of_measurement: "min/mi"
       icon: mdi:speedometer
       availability: >
-        {{ is_state('binary_sensor.ifit_treadmill_connectivity', 'on')
-           and has_value('sensor.ifit_treadmill_speed') }}
+        {{ has_value('sensor.ifit_treadmill_speed') }}
       state: >
         {% set mph = states('sensor.ifit_treadmill_speed') | float(0) %}
         {{ (60 / mph) | round(1) if mph > 0.3 else 0 }}

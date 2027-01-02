@@ -22,6 +22,8 @@ static const char *TAG = "mqtt_manager";
 
 static esp_mqtt_client_handle_t mqtt_client = NULL;
 static bool mqtt_connected = false;
+static bool telemetry_availability_known = false;
+static bool telemetry_available = false;
 
 /* Device ID based on MAC address (e.g. "treadmill_d0cf132fdfdc"). */
 static char device_id[40] = {0};
@@ -30,6 +32,33 @@ static uint8_t device_mac[6] = {0};
 /* Topic prefix (e.g. "treadmill") used for telemetry + availability topics. */
 static char topic_prefix[48] = {0};
 static char availability_topic[80] = {0};
+static char telemetry_availability_topic[96] = {0};
+
+static bool publish_telemetry_availability(bool available)
+{
+    const char *payload = available ? "online" : "offline";
+    int msg_id = esp_mqtt_client_publish(mqtt_client,
+                                         telemetry_availability_topic,
+                                         payload, 0, 1, 1);
+    if (msg_id < 0) {
+        ESP_LOGE(TAG, "Failed to publish telemetry availability: %s", payload);
+        return false;
+    }
+
+    telemetry_available = available;
+    telemetry_availability_known = true;
+    return true;
+}
+
+void mqtt_manager_mark_telemetry_stale(void)
+{
+    if (!mqtt_connected || mqtt_client == NULL) {
+        return;
+    }
+    if (!telemetry_availability_known || telemetry_available) {
+        publish_telemetry_availability(false);
+    }
+}
 
 static void log_mqtt_error(const char *event_name,
                            const esp_mqtt_event_handle_t event)
@@ -71,6 +100,8 @@ static void generate_device_id(void)
 
     snprintf(availability_topic, sizeof(availability_topic),
              "%s/availability", topic_prefix);
+    snprintf(telemetry_availability_topic, sizeof(telemetry_availability_topic),
+             "%s/telemetry/availability", topic_prefix);
 
     ESP_LOGI(TAG, "Device ID: %s", device_id);
     ESP_LOGI(TAG, "MAC Address: %02X:%02X:%02X:%02X:%02X:%02X",
@@ -91,6 +122,9 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
     case MQTT_EVENT_CONNECTED:
         ESP_LOGI(TAG, "MQTT connected to broker");
         mqtt_connected = true;
+        /* Until a fresh treadmill page arrives, cached telemetry is stale. */
+        telemetry_availability_known = false;
+        publish_telemetry_availability(false);
         /* Announce availability immediately (retained) and (re)publish the HA
          * discovery configs so the entities reappear after a broker restart. */
         if (esp_mqtt_client_publish(mqtt_client, availability_topic,
@@ -102,9 +136,11 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
     case MQTT_EVENT_DISCONNECTED:
         ESP_LOGW(TAG, "MQTT disconnected");
         mqtt_connected = false;
+        telemetry_availability_known = false;
         break;
     case MQTT_EVENT_ERROR:
         mqtt_connected = false;
+        telemetry_availability_known = false;
         log_mqtt_error("MQTT error", event);
         break;
     case MQTT_EVENT_PUBLISHED:
@@ -184,26 +220,59 @@ static void publish_discovery_entity(const char *component,
                                      const char *name,
                                      const char *unit,
                                      const char *device_class,
-                                     const char *state_class)
+                                     const char *state_class,
+                                     bool telemetry_required)
 {
     if (mqtt_client == NULL) {
         return;
     }
 
     char topic[160];
-    char payload[640];
+    char payload[768];
+    char availability_config[320];
+
+    int availability_len = snprintf(
+        availability_config, sizeof(availability_config),
+        "\"availability\":[{\"topic\":\"%s\","
+        "\"payload_available\":\"online\","
+        "\"payload_not_available\":\"offline\"}",
+        availability_topic);
+    if (availability_len < 0 || availability_len >= (int)sizeof(availability_config)) {
+        ESP_LOGE(TAG, "Availability config overflow for %s", object_id);
+        return;
+    }
+    if (telemetry_required) {
+        int n = snprintf(availability_config + availability_len,
+                         sizeof(availability_config) - availability_len,
+                         ",{\"topic\":\"%s\","
+                         "\"payload_available\":\"online\","
+                         "\"payload_not_available\":\"offline\"}",
+                         telemetry_availability_topic);
+        if (n < 0 || n >= (int)(sizeof(availability_config) - availability_len)) {
+            ESP_LOGE(TAG, "Telemetry availability config overflow for %s", object_id);
+            return;
+        }
+        availability_len += n;
+    }
+    int availability_append_len = snprintf(
+        availability_config + availability_len,
+        sizeof(availability_config) - availability_len,
+        "],\"availability_mode\":\"all\",");
+    if (availability_append_len < 0 ||
+        availability_append_len >= (int)(sizeof(availability_config) - availability_len)) {
+        ESP_LOGE(TAG, "Availability config overflow for %s", object_id);
+        return;
+    }
 
     /* homeassistant/<component>/<device_id>/<object_id>/config */
     snprintf(topic, sizeof(topic), "homeassistant/%s/%s/%s/config",
              component, device_id, object_id);
 
-    int n = snprintf(payload, sizeof(payload),
+    int payload_len = snprintf(payload, sizeof(payload),
         "{"
         "\"name\":\"%s\","
         "\"state_topic\":\"%s/%s/state\","
-        "\"availability_topic\":\"%s\","
-        "\"payload_available\":\"online\","
-        "\"payload_not_available\":\"offline\","
+        "%s"
         "\"unique_id\":\"%s_%s\","
         "\"device\":{"
             "\"identifiers\":[\"%s\"],"
@@ -214,36 +283,65 @@ static void publish_discovery_entity(const char *component,
         "}",
         name,
         topic_prefix, object_id,
-        availability_topic,
+        availability_config,
         device_id, object_id,
         device_id,
         device_mac[0], device_mac[1], device_mac[2],
         device_mac[3], device_mac[4], device_mac[5]);
 
-    if (n < 0 || n >= (int)sizeof(payload)) {
+    if (payload_len < 0 || payload_len >= (int)sizeof(payload)) {
         ESP_LOGE(TAG, "Discovery payload overflow for %s", object_id);
         return;
     }
 
+    int append_len;
     if (unit != NULL && unit[0] != '\0') {
-        n += snprintf(payload + n, sizeof(payload) - n,
-                      ",\"unit_of_measurement\":\"%s\"", unit);
+        append_len = snprintf(payload + payload_len,
+                              sizeof(payload) - payload_len,
+                              ",\"unit_of_measurement\":\"%s\"", unit);
+        if (append_len < 0 ||
+            append_len >= (int)(sizeof(payload) - payload_len)) {
+            ESP_LOGE(TAG, "Discovery payload overflow for %s", object_id);
+            return;
+        }
+        payload_len += append_len;
     }
     if (device_class != NULL && device_class[0] != '\0') {
-        n += snprintf(payload + n, sizeof(payload) - n,
-                      ",\"device_class\":\"%s\"", device_class);
+        append_len = snprintf(payload + payload_len,
+                              sizeof(payload) - payload_len,
+                              ",\"device_class\":\"%s\"", device_class);
+        if (append_len < 0 ||
+            append_len >= (int)(sizeof(payload) - payload_len)) {
+            ESP_LOGE(TAG, "Discovery payload overflow for %s", object_id);
+            return;
+        }
+        payload_len += append_len;
     }
     if (state_class != NULL && state_class[0] != '\0') {
-        n += snprintf(payload + n, sizeof(payload) - n,
-                      ",\"state_class\":\"%s\"", state_class);
+        append_len = snprintf(payload + payload_len,
+                              sizeof(payload) - payload_len,
+                              ",\"state_class\":\"%s\"", state_class);
+        if (append_len < 0 ||
+            append_len >= (int)(sizeof(payload) - payload_len)) {
+            ESP_LOGE(TAG, "Discovery payload overflow for %s", object_id);
+            return;
+        }
+        payload_len += append_len;
     }
     /* binary_sensor on/off payloads (HA defaults are ON/OFF). */
     if (strcmp(component, "binary_sensor") == 0) {
-        n += snprintf(payload + n, sizeof(payload) - n,
-                      ",\"payload_on\":\"ON\",\"payload_off\":\"OFF\"");
+        append_len = snprintf(payload + payload_len,
+                              sizeof(payload) - payload_len,
+                              ",\"payload_on\":\"ON\",\"payload_off\":\"OFF\"");
+        if (append_len < 0 ||
+            append_len >= (int)(sizeof(payload) - payload_len)) {
+            ESP_LOGE(TAG, "Discovery payload overflow for %s", object_id);
+            return;
+        }
+        payload_len += append_len;
     }
 
-    if (n < 0 || n >= (int)sizeof(payload) - 1) {
+    if (payload_len < 0 || payload_len >= (int)sizeof(payload) - 1) {
         ESP_LOGE(TAG, "Discovery payload overflow for %s", object_id);
         return;
     }
@@ -262,11 +360,11 @@ void mqtt_manager_publish_discovery(void)
 {
     /* Sensors */
     publish_discovery_entity("sensor", OBJ_SPEED, "Speed",
-                             "mph", "speed", "measurement");
+                             "mph", "speed", "measurement", true);
     publish_discovery_entity("sensor", OBJ_INCLINE, "Incline",
-                             "%", NULL, "measurement");
+                             "%", NULL, "measurement", true);
     publish_discovery_entity("binary_sensor", OBJ_CONNECTED, "Connectivity",
-                             NULL, "connectivity", NULL);
+                             NULL, "connectivity", NULL, false);
 
     /* Remove retained discovery entries for metrics now derived by HA. */
     static const char *legacy[] = {"elapsed", "distance", "moving"};
@@ -290,6 +388,14 @@ static void publish_state(const char *object_id, const char *payload)
     }
 }
 
+void mqtt_manager_publish_connectivity(bool connected)
+{
+    if (!mqtt_connected || mqtt_client == NULL) {
+        return;
+    }
+    publish_state(OBJ_CONNECTED, connected ? "ON" : "OFF");
+}
+
 void mqtt_manager_publish_telemetry(const treadmill_telemetry_t *t)
 {
     if (t == NULL) {
@@ -301,17 +407,24 @@ void mqtt_manager_publish_telemetry(const treadmill_telemetry_t *t)
 
     char payload[32];
 
-    /* Speed: internal km/h -> mph. */
-    float speed_mph = t->speed_kmh * KMH_TO_MPH;
-    snprintf(payload, sizeof(payload), "%.2f", speed_mph);
-    publish_state(OBJ_SPEED, payload);
+    if (t->telemetry_available) {
+        /* Speed: internal km/h -> mph. */
+        float speed_mph = t->speed_kmh * KMH_TO_MPH;
+        snprintf(payload, sizeof(payload), "%.2f", speed_mph);
+        publish_state(OBJ_SPEED, payload);
 
-    /* Incline: percent grade. */
-    snprintf(payload, sizeof(payload), "%.1f", t->incline_pct);
-    publish_state(OBJ_INCLINE, payload);
+        /* Incline: percent grade. */
+        snprintf(payload, sizeof(payload), "%.1f", t->incline_pct);
+        publish_state(OBJ_INCLINE, payload);
 
-    /* Connectivity (binary). */
-    publish_state(OBJ_CONNECTED, t->connected ? "ON" : "OFF");
+        /* Make readings available only after publishing this fresh sample. */
+        if (!telemetry_availability_known || !telemetry_available) {
+            publish_telemetry_availability(true);
+        }
+    } else {
+        mqtt_manager_mark_telemetry_stale();
+    }
+
 }
 
 bool mqtt_manager_is_connected(void)

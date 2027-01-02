@@ -189,18 +189,20 @@ static void try_decode_telemetry(const uint8_t *b, uint16_t len)
     int16_t incl_raw = (int16_t)((b[13] << 8) | b[12]);
     float incline = (float)incl_raw / 100.0f;
     uint32_t elapsed = b[14];
+    int64_t received_at_us = esp_timer_get_time();
 
     if (xSemaphoreTake(g_tel_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
         g_tel.speed_kmh   = speed;
         g_tel.incline_pct = incline;
         g_tel.elapsed_s   = elapsed;
+        g_tel.received_at_us = received_at_us;
         g_tel.moving      = speed > 0.0f;
         g_tel.connected   = g_connected;
         g_tel_valid = true;
         xSemaphoreGive(g_tel_mutex);
     }
 
-    ESP_LOGI(TAG, "page 0x%02x  speed=%.2f km/h  incline=%.2f %%  elapsed=%us",
+    ESP_LOGD(TAG, "page 0x%02x  speed=%.2f km/h  incline=%.2f %%  elapsed=%us",
              b[5], speed, incline, (unsigned)elapsed);
 }
 

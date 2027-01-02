@@ -115,8 +115,7 @@ template:
         unique_id: treadmill_moving_derived
         device_class: running
         availability: >
-          {{ is_state('binary_sensor.ifit_treadmill_connectivity', 'on')
-             and has_value('sensor.ifit_treadmill_speed') }}
+          {{ has_value('sensor.ifit_treadmill_speed') }}
         state: >
           {{ states('sensor.ifit_treadmill_speed') | float(0)
              >= states('input_number.treadmill_moving_threshold_mph') | float(0.1) }}
@@ -299,9 +298,6 @@ automation:
         state: active
       - condition: state
         entity_id: binary_sensor.treadmill_moving_derived
-        state: "on"
-      - condition: state
-        entity_id: binary_sensor.ifit_treadmill_connectivity
         state: "on"
     action:
       - variables:
